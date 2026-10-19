@@ -12,8 +12,7 @@ Pangeo Forge.
     to run a subset, such as `uv run recipes/mapspam.py build_cogs`) and the
     shared `log` used by every writer and available to recipes
   - `download.py`: cached source downloads (`download`, `download_dataverse`)
-  - `storage.py`: obstore store and filesystem factories, plus source raster
-    reading
+  - `storage.py`: obstore store factory, uploads, and source raster reading
   - `zarr.py`: zarr writing (compression codec and `write_zarr`)
   - `parquet.py`: Parquet and GeoParquet 1.1 writing (`write_parquet`)
   - `stac.py`: static STAC collections (`read_stac_collection`) and STAC
@@ -36,6 +35,8 @@ Pangeo Forge.
   - `esa_worldcover.py`: ESA WorldCover 2021 v200 land cover. Indexes the AWS
     Open Data COGs in place as `map.vrt` (STAC items built from the tile grid)
     plus `class-codes.json`; no data is copied
+  - `gaul.py`: FAO GAUL 2025 administrative boundaries (admin 0 to 2) as
+    GeoParquet, one file per level. Waterbodies are dropped
   - `glw4.py`: GLW4 livestock density
   - `mapspam.py`: MapSPAM 2020 V2r2 crop statistics
   - `jrc_glofas.py`: JRC GloFAS flood hazard maps. Indexes the upstream tiled
