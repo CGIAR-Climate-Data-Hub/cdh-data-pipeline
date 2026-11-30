@@ -99,70 +99,110 @@ PET_TEXT = {
     "agera5": "AgERA5 FAO-56 Penman-Monteith reference evapotranspiration, "
     "summed to months on its 0.1 deg grid and regridded bilinearly to 0.05 deg",
 }
+#: PET source as written in titles.
+PET_LABEL = {"hargreaves": "Hargreaves", "agera5": "AgERA5"}
 DISTRIBUTION = (
     "generalized logistic (the three-parameter log-logistic of the SPEI papers)"
 )
 FITTING = "unbiased probability-weighted moments (L-moments), Hosking 1990"
 
-#: Dataset-card section per PET source. The figures come from the pilots of
-#: 2026-11-26 (1981-01 to 2026-10, SPEI-3, Hargreaves vs AgERA5 in the same
-#: boxes): Sahel 0-5 E, 13-16 N; Congo basin 20-25 E, 5 S-0.
-LIMITATIONS = {
-    "hargreaves": """
-## Limitations
-
-Hargreaves-Samani PET uses only temperature and extraterrestrial radiation. It
-ignores wind and humidity, so it can underestimate PET in dry, windy regions,
-and the SPEI there can differ from one based on FAO-56 Penman-Monteith PET.
-In a pilot comparison with AgERA5 Penman-Monteith ET0 (same CHIRPS rainfall,
-same method otherwise):
-
-* Sahel (Niger, 0-5 E, 13-16 N): AgERA5 PET was 30% higher; SPEI-3 per-cell
-  correlation 0.59; agreement on drought months (SPEI < -1) Cohen's kappa 0.49.
-* Congo basin (20-25 E, 5 S-0): PET 7% lower with AgERA5, but SPEI-3 almost
-  identical (correlation 0.998, kappa 0.95), because rainfall dominates the
-  water balance.
-
-Use the index with care in arid regions, and in dry seasons where rainfall is
-near zero and the SPEI mostly follows PET.
-""",
+#: Dataset-card text per PET source.
+PET_CARD = {
+    "hargreaves": {
+        # README intro: "... daily precipitation (RNL) minus <balance>."
+        "balance": "Hargreaves-Samani reference evapotranspiration (FAO-56 eq. 52)\n"
+        "from CHIRTS-ERA5 daily Tmax and Tmin",
+        "pet_var": "Monthly Hargreaves-Samani reference evapotranspiration (FAO-56 "
+        "eq. 52) from CHIRTS-ERA5 daily Tmax and Tmin.",
+        "caveats": [
+            (
+                "Hargreaves-Samani PET uses only temperature and extraterrestrial\n"
+                "  radiation. It ignores wind and humidity, so it can underestimate PET in\n"
+                "  dry, windy regions, where the SPEI can differ from one based on FAO-56\n"
+                "  Penman-Monteith PET. In dry seasons with rainfall near zero the SPEI\n"
+                "  mostly follows PET."
+            ),
+        ],
+        "caveats_after": [],
+        "not_suitable": [],
+    },
+    "agera5": {
+        "balance": "AgERA5 FAO-56 Penman-Monteith reference\nevapotranspiration (ET0)",
+        "pet_var": "Monthly AgERA5 FAO-56 Penman-Monteith ET0, summed on its 0.1 "
+        "degree grid and regridded bilinearly to 0.05 degree.",
+        "caveats": [
+            (
+                "AgERA5 ET0 has a resolution of 0.1 degree. Its monthly sums are interpolated\n"
+                "  bilinearly to the 0.05 degree cells, so variation of PET finer than 0.1 degree\n"
+                "  is not represented; finer detail comes from CHIRPS rainfall only."
+            ),
+            (
+                "A cell with no valid AgERA5 point among its four neighbours has no PET and so\n"
+                "  no SPEI. This affects coasts, small islands and large lakes (for example the\n"
+                "  Great Lakes and Lake Victoria)."
+            ),
+        ],
+        "caveats_after": [
+            (
+                "The AgERA5 store on ECMWF's ARCO service is not versioned. `sources.json`\n"
+                "  records its processing history; a later reprocessing by ECMWF cannot be\n"
+                "  pinned to a revision."
+            ),
+        ],
+        "not_suitable": [
+            (
+                "Cells without AgERA5 ET0 (coasts, small islands, large lakes)",
+                "these cells have no PET and so no SPEI",
+            ),
+        ],
+    },
 }
-LIMITATIONS["agera5"] = """
-## Limitations
-
-* AgERA5 ET0 has a resolution of 0.1 degree. Its monthly sums are interpolated
-  bilinearly to the 0.05 degree cells, so variation of PET finer than 0.1
-  degree is not represented; finer detail comes from CHIRPS rainfall only.
-* The interpolation uses the valid AgERA5 points among the four around a cell
-  (weights renormalised). A cell, typically on a coast or small island, with no
-  valid AgERA5 point among the four has no PET and so no SPEI.
-* Calibration 1991-2020: SPEI values are relative to that period. Products
-  calibrated on another period (for example the whole record) give somewhat
-  different values for the same water balance.
-* The AgERA5 store on ECMWF's ARCO service is not versioned. `sources.json`
-  records its processing history string; a later reprocessing by ECMWF cannot
-  be pinned to a revision as the Hugging Face inputs are.
-
-## Validation
-
-* Method: on the same inputs, the code reproduces the MOSAIC Central India
-  SPEI-3 and SPEI-12 (max difference 0.09, from input rounding) and the R
-  package SPEI 1.8.1 (max difference 0.005 on 20 test cells).
-* Previous CIAT LATAM SPEI-3 (CHIRPS v3 minus monthly ETo, R `SPEI::spei`,
-  calibrated on 1981-2025, not clipped), 1981-03 to 2025-12, same 0.05 degree
-  cells, previous product clipped to [-3, 3]:
-  * Central American Dry Corridor (90-86 W, 12-15 N): median per-cell
-    correlation 0.989; drought months (SPEI < -1) Cohen's kappa 0.90.
-  * Colombian Andes (76-73 W, 4-7 N): correlation 0.993; kappa 0.92.
-  * Both show the 2015-16 El Nino drought in the same months.
-* Hargreaves-Samani PET (CHIRTS-ERA5) instead of AgERA5, same rainfall and
-  method, SPEI-3 1981-2026:
-  * Central India (78-81 E, 22-26 N): correlation 0.974, kappa 0.80.
-  * Congo basin (20-25 E, 5 S-0): correlation 0.998, kappa 0.95.
-  * Sahel (Niger, 0-5 E, 13-16 N): Hargreaves PET 30% lower than AgERA5;
-    correlation 0.59, kappa 0.49. Temperature-only PET misses the wind and
-    humidity that drive PET in dry regions.
+#: (use, reason) shown under "Not suitable for" in the card and written to
+#: ``cdh.usage.not_recommended_for`` in the CDH record.
+NOT_SUITABLE = [
+    (
+        "Sub-monthly drought analysis",
+        "the index is built from monthly sums over windows of several months",
+    ),
+    (
+        "Field-level or station-level analysis",
+        "cells are 0.05 degree (about 5.5 km) and PET comes from coarser grids",
+    ),
+]
+CHIRPS_CITATION = """\
+* Climate Hazards Center Infrared Precipitation with Stations version 3
+  (CHIRPS3) Data Repository (2025). doi:10.15780/G2JQ0P. Data accessed on
+  {accessed}.
+* Funk, C., Peterson, P., Harrison, L., Saldivar, R., Landsfeld, M., Pedreros,
+  D., Shukla, S., Fink, A. H., Davenport, F., Peterson, S., Turner, W., Sonnier,
+  A., Budde, M., Tabor, K., Verdin, J., Hauzaree, N. D., Naim, M., Alaso, D. &
+  Husak, G. (2026). The Climate Hazards Center Infrared Precipitation with
+  Stations, Version 3. Sci. Data 13, 718. doi:10.1038/s41597-026-07096-4
 """
+#: Organisation that produces, licenses and maintains the dataset.
+PRODUCER = "Alliance of Bioversity International and CIAT"
+#: CDH record ``version``: a counter, since the dataset has no source version.
+#: Raise it for a new release (e.g. a refit or another calibration period), not
+#: for monthly updates.
+RECORD_VERSION = "1"
+CDH_STANDARD = "v0.4.1"
+CDH_BASE = (
+    f"https://cgiar-climate-data-hub.github.io/cdh-metadata-standard/{CDH_STANDARD}"
+)
+MONTH_ABBR = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+]
 
 #: Credit line required by the Copernicus licence for modified C3S products.
 #: The year is that of the access to AgERA5 (``resolved`` in ``inputs.json``).
@@ -356,7 +396,7 @@ def _root_attrs(grid: GridSpec, months, pins: dict) -> dict:
     return {
         "Conventions": "CF-1.10",
         "id": DATASET,
-        "title": f"SPEI monthly on the CHIRPS v3 0.05 deg grid ({PET} PET)",
+        "title": f"SPEI monthly on the CHIRPS v3 0.05 deg grid ({PET_LABEL[PET]} PET)",
         "institution": "Alliance of Bioversity International and CIAT",
         "source": f"CHIRPS v3.0 daily precipitation (RNL) minus {PET_TEXT[PET]}",
         "references": "Vicente-Serrano, Begueria & Lopez-Moreno (2010), J. Climate "
@@ -690,84 +730,227 @@ def _agera5_text(pins: dict) -> str:
     a = pins["agera5"]
     if a.get("version"):
         return (
-            f"processed with {a['processor']} {a['version']}, executed {a['executed']}"
+            f"processed with {a['processor']} {a['version']}, "
+            f"executed {a['executed'][:10]}"
         )
     return f'history: "{a.get("history")}"'
 
 
+def _window_names(ws) -> str:
+    """`spei_03`, `spei_04`, ..., `spei_12` (all names when three or fewer)."""
+    names = [f"`{C.spei_name(w)}`" for w in ws]
+    if len(names) <= 3:
+        return ", ".join(names)
+    return f"{names[0]}, {names[1]}, ..., {names[-1]}"
+
+
+def _window_months(ws) -> str:
+    """3 months / 3 to 12 months / 3, 6 and 12 months."""
+    if len(ws) == 1:
+        return f"{ws[0]} months"
+    if list(ws) == list(range(ws[0], ws[-1] + 1)):
+        return f"{ws[0]} to {ws[-1]} months"
+    return ", ".join(map(str, ws[:-1])) + f" and {ws[-1]} months"
+
+
+def _span(end, w: int) -> str:
+    """Months covered by a ``w``-month window ending in ``end``: Oct-Dec 2015."""
+    start = end - np.timedelta64(w - 1, "M")
+    (sy, sm), (ey, em) = (divmod(int(m.astype(int)), 12) for m in (start, end))
+    sy, ey = sy + 1970, ey + 1970
+    if sy == ey:
+        return f"{MONTH_ABBR[sm]}-{MONTH_ABBR[em]} {ey}"
+    return f"{MONTH_ABBR[sm]} {sy}-{MONTH_ABBR[em]} {ey}"
+
+
+def _lat_label(v: float) -> str:
+    return f"{abs(v):g} {'S' if v < 0 else 'N'}"
+
+
 def write_card():
-    """Hugging Face dataset card (README.md)."""
+    """Hugging Face dataset card (README.md), filled from the store's windows."""
     pins = _inputs()
     grid, _ = _area()
-    windows = ", ".join(f"`{C.spei_name(w)}` ({w}-month)" for w in _windows())
-    text = (
-        f"""---
+    ws = _windows()
+    card = PET_CARD[PET]
+    first, last = pins["months"]
+    ends = tuple(dict.fromkeys((ws[0], ws[-1])))  # first and last window
+    lo, hi = C.spei_name(ws[0]), C.spei_name(ws[-1])
+    windows = (
+        f"windows of {_window_months(ws)}"
+        if len(ws) > 1
+        else f"a window of {_window_months(ws)}"
+    )
+    m0 = np.datetime64(first, "M")
+    if first.endswith("-01"):
+        rule = f"`spei_NN` starts in month NN of {first[:4]}"
+    else:
+        rule = f"`spei_NN` starts NN - 1 months after {first}"
+    starts = ", ".join(
+        f"`{C.spei_name(w)}` {m0 + np.timedelta64(w - 1, 'M')}" for w in ends
+    )
+    covers = " and ".join(
+        f"`{C.spei_name(w)}` covers {_span(np.datetime64('2015-12', 'M'), w)}"
+        for w in ends
+    )
+    others = [w for w in ws[1:] if w in (6, 12)] or list(ws[1:3])
+    more = ", ..." if len(ws) - 1 > len(others) else ""
+    other_windows = (
+        "# use "
+        + ", ".join(f"ds.{C.spei_name(w)}" for w in others)
+        + f"{more} for other windows\n"
+        if others
+        else ""
+    )
+    caveats = [
+        *card["caveats"],
+        (
+            f"SPEI values are relative to {CALIBRATION[0]}-{CALIBRATION[1]}. Products "
+            "calibrated on another period\n  (for example the whole record) give "
+            "somewhat different values for the same\n  water balance."
+        ),
+        (
+            "A month is missing for a cell when any of its days is missing in an input.\n"
+            f"  Updates recompute the latest {RECOMPUTE_MONTHS} months, because CHIRPS "
+            "revises recent data."
+        ),
+        *card["caveats_after"],
+        (
+            f"Chunks are ({C.TIME_CHUNK} months, {C.TILE}, {C.TILE} cells): regional "
+            "time series are fast,\n  global maps of a single month are slower."
+        ),
+    ]
+    not_suitable = [use for use, _ in NOT_SUITABLE + card["not_suitable"]]
+    if PET == "hargreaves":
+        pet_source = f"""* Evapotranspiration: Hargreaves-Samani (FAO-56 eq. 52) from CHIRTS-ERA5 daily
+  Tmax and Tmin, from
+  [{CHIRTS_REPO}](https://huggingface.co/datasets/{CHIRTS_REPO})
+  (revision `{pins["chirts"]["revision"][:12]}`).
+"""
+    else:
+        pet_source = f"""* Evapotranspiration: AgERA5 `{C.AGERA5_ET0}`
+  (doi:10.24381/cds.6c68c9bb), from the ECMWF ARCO store
+  {C.AGERA5_ARCO}
+  ({_agera5_text(pins)}).
+"""
+    attribution = _attribution(pins)
+    url = f"https://huggingface.co/datasets/{HF_REPO}"
+    region = "global " if BBOX is None else ""
+    lats = f"{_lat_label(grid.south)} to {_lat_label(grid.north)}"
+    caveat_lines = "\n".join(f"* {c}" for c in caveats)
+    unsuitable_lines = "\n".join(f"* {u}." for u in not_suitable)
+    spei_rows = f"`{lo}` ... `{hi}`" if len(ws) > 1 else f"`{lo}`"
+    text = f"""---
 license: cc-by-4.0
-pretty_name: SPEI monthly, CHIRPS v3 grid ({PET} PET)
-tags: [drought, spei, climate, precipitation, evapotranspiration, zarr]
+pretty_name: SPEI monthly, CHIRPS v3 grid ({PET_LABEL[PET]} PET)
+tags: [drought, spei, climate, precipitation, evapotranspiration, monthly, gridded, zarr]
 ---
 
-# SPEI monthly on the CHIRPS v3 0.05 degree grid ({PET} PET)
+# SPEI monthly on the CHIRPS v3 0.05 degree grid ({PET_LABEL[PET]} PET)
 
 The Standardized Precipitation Evapotranspiration Index (SPEI) for every month
-from {pins["months"][0]} to {pins["months"][1]}, on the CHIRPS v3 grid
-(0.05 degree, EPSG:4326, {grid.south} to {grid.north} latitude).
+from {first[:4]} to {last}, on the {region}CHIRPS v3 grid (0.05 degree, {lats}),
+stored as a chunked Zarr v3 datacube. The water balance is CHIRPS v3.0 daily
+precipitation (RNL) minus {card["balance"]}. The release contains SPEI for {windows}
+({_window_names(ws)}). Only land cells have values.
 
-* Variables: {windows}; monthly `precip` and `pet` (mm); and the fitted
-  distribution parameters `<spei>_xi`, `<spei>_alpha`, `<spei>_k` per calendar month.
-* Water balance: CHIRPS v3.0 daily precipitation (RNL) minus {PET_TEXT[PET]},
-  summed to months, then over the window.
-* Distribution: {DISTRIBUTION}, fitted per cell and calendar month to the
-  {CALIBRATION[0]}-{CALIBRATION[1]} window sums by {FITTING}.
-* SPEI is the standard normal quantile of the fitted probability, clipped to
-  [-3, 3]. Each value is labelled by the last month of its window; the window
-  bounds are in `time_bnds_NN`.
-* Storage: Zarr v3; SPEI as int16 with `scale_factor` 0.01 and `_FillValue`
-  -32768; precip and pet as float32. Zstandard level 5. Chunks
-  ({C.TIME_CHUNK} months, 300, 300).
+## Coverage
 
-A month is missing for a cell when any of its days is missing in an input.
-The latest 2-3 months of CHIRPS are provisional and are recomputed by later
-updates.
+| | |
+|---|---|
+| Time | {first} to {last} (monthly; {rule}, e.g. {starts}) |
+| Bounding box | {grid.west}, {grid.south}, {grid.east}, {grid.north} (W, S, E, N) |
+| Resolution | 0.05 degree (about 5.5 km at the equator) |
+| CRS | EPSG:4326 |
+| Calibration period | {CALIBRATION[0]}-{CALIBRATION[1]} |
 
-## Inputs
+## Variables
 
-* CHIRPS v3.0 daily RNL: https://huggingface.co/datasets/{CHIRPS_REPO}
-  (revision `{pins["chirps"]["revision"][:12]}`)
+| Name | Unit | Type | Description |
+|---|---|---|---|
+| {spei_rows} | - | int16 (scale 0.01) | SPEI for {windows} (`spei_NN` = NN-month window), clipped to [-3, 3]. Each value is labelled by the last month of its window: for `time` = 2015-12-01, {covers}. |
+| `precip` | mm | float32 | Monthly CHIRPS v3.0 precipitation. |
+| `pet` | mm | float32 | {card["pet_var"]} |
+| `spei_NN_xi`, `spei_NN_alpha`, `spei_NN_k` | mm, mm, 1 | float32 | Generalized logistic parameters for each window NN, per cell and calendar month (dims `month`, `lat`, `lon`). |
+| `time_bnds_NN` | days | int32 | Start and end of each NN-month window. |
+| `time`, `lat`, `lon` | {C.TIME_UNITS}, degree | int32, float64 | Coordinates; `time` is the first day of the month. |
+| `month` | - | int8 | Calendar month of the fitted parameters (1 = January). |
+| `spatial_ref` | - | int32 | CRS information (EPSG:4326). |
+
+## Usage
+
+```python
+import xarray as xr
+
+url = "{url}/resolve/main/{STORE_NAME}"
+ds = xr.open_zarr(url, consolidated=True, chunks={{}})
+
+# SPEI-{ws[0]} time series at one location (Bogota, Colombia)
+{other_windows}ts = (
+    ds.{lo}.sel(lat=4.6, lon=-74.1, method="nearest")
+    .sel(time=slice("2015-01", "2016-12"))
+    .load()
+)
+
+# SPEI-{ws[-1]} map for one month over southern Africa (lat runs north to south)
+m = ds.{hi}.sel(time="2016-03-01", lat=slice(-10, -35), lon=slice(10, 41)).load()
+```
+
+Only the chunks needed for the selection are downloaded. The int16 values are
+decoded to SPEI automatically (`scale_factor` 0.01, `_FillValue` {C.SPEI_FILL}).
+
+## Caveats
+
+{caveat_lines}
+
+### Not suitable for
+
+{unsuitable_lines}
+
+## Provenance
+
+* Precipitation: CHIRPS v3.0 daily RNL, from
+  [{CHIRPS_REPO}](https://huggingface.co/datasets/{CHIRPS_REPO})
+  (revision `{pins["chirps"]["revision"][:12]}`).
+{pet_source}* Method: daily data summed to months; water balance P - PET; window sums
+  of {_window_months(ws)}; generalized logistic distribution (the three-parameter
+  log-logistic of the SPEI papers) fitted per cell and calendar month over
+  {CALIBRATION[0]}-{CALIBRATION[1]} by unbiased probability-weighted moments (L-moments,
+  Hosking 1990); SPEI is the standard normal quantile of the fitted probability.
+* Storage: Zarr v3, Zstandard level 5, chunks ({C.TIME_CHUNK}, {C.TILE}, {C.TILE}).
+* Code: https://github.com/CGIAR-Climate-Data-Hub/cdh-data-pipeline
 """
-        + (
-            f"""* CHIRTS-ERA5 daily Tmax/Tmin: https://huggingface.co/datasets/{CHIRTS_REPO}
-  (revision `{pins["chirts"]["revision"][:12]}`)
-"""
-            if PET == "hargreaves"
-            else f"""* AgERA5 (Copernicus Climate Change Service), FAO-56 Penman-Monteith ET0
-  (`{C.AGERA5_ET0}`), doi:10.24381/cds.6c68c9bb, from the ECMWF ARCO store
-  {C.AGERA5_ARCO}
-  ({_agera5_text(pins)})
-"""
-        )
-        + (LIMITATIONS.get(PET, ""))
-        + (
-            f"""
+    if attribution:
+        text += f"""
 ## Attribution
 
-{_attribution(pins)}.
+{attribution}.
 """
-            if _attribution(pins)
-            else ""
-        )
-        + """
+    accessed = pins["chirps"].get("accessed", pins["resolved"])
+    text += f"""
 ## Citation
 
-Vicente-Serrano, S. M., Begueria, S. & Lopez-Moreno, J. I. (2010). A multiscalar
-drought index sensitive to global warming: the Standardized Precipitation
-Evapotranspiration Index. J. Climate 23, 1696-1718.
-Begueria, S. et al. (2014). Standardized precipitation evapotranspiration index
-(SPEI) revisited. Int. J. Climatol. 34, 3001-3023.
-Funk, C. et al. (2015). The climate hazards infrared precipitation with
-stations. Sci. Data 2, 150066.
+* Vicente-Serrano, S. M., Begueria, S. & Lopez-Moreno, J. I. (2010). A
+  multiscalar drought index sensitive to global warming: the Standardized
+  Precipitation Evapotranspiration Index. J. Climate 23, 1696-1718.
+  doi:10.1175/2009JCLI2909.1
+* Begueria, S., Vicente-Serrano, S. M., Reig, F. & Latorre, B. (2014).
+  Standardized precipitation evapotranspiration index (SPEI) revisited.
+  Int. J. Climatol. 34, 3001-3023. doi:10.1002/joc.3887
+{CHIRPS_CITATION.format(accessed=accessed)}"""
+    if PET == "agera5":
+        text += """\
+* Boogaard, H. et al. (2020). Agrometeorological indicators from 1979 to
+  present derived from reanalysis. Copernicus Climate Change Service (C3S)
+  Climate Data Store. doi:10.24381/cds.6c68c9bb
 """
-    )
+    text += f"""
+---
+
+Metadata follows the [CGIAR CDH metadata standard](https://github.com/CGIAR-Climate-Data-Hub/cdh-metadata-standard)
+{CDH_STANDARD}. The full record ships beside the data as
+[`{DATASET}.yaml`]({url}/blob/main/{DATASET}.yaml).
+"""
     Path(OUTPUT, "README.md").write_text(text, encoding="utf-8")
     log.info("wrote %s/README.md", OUTPUT)
 
@@ -803,7 +986,41 @@ def write_cdh():
             "nodata": C.SPEI_FILL,
         }
         for w in _windows()
-    ] + [
+    ]
+    for w in _windows():
+        name = C.spei_name(w)
+        variables += [
+            {
+                "name": f"{name}_{p}",
+                "description": f"Generalized logistic {desc} parameter of the "
+                f"{w}-month water balance, fitted over "
+                f"{CALIBRATION[0]}-{CALIBRATION[1]}; dimensions (month, lat, lon), "
+                "month 1-12 = January-December.",
+                "data_type": "float32",
+                "unit": unit,
+            }
+            for p, desc, unit in (
+                ("xi", "location", "mm"),
+                ("alpha", "scale", "mm"),
+                ("k", "shape", "1"),
+            )
+        ] + [
+            {
+                "name": f"time_bnds_{w:02d}",
+                "description": f"First and last day of the {w}-month window of "
+                f"{name}, as {C.TIME_UNITS}; dimensions (time, bnds).",
+                "data_type": "int32",
+                "unit": C.TIME_UNITS,
+            }
+        ]
+    variables += [
+        {
+            "name": "time_bnds",
+            "description": f"First and last day of each calendar month of precip and "
+            f"pet, as {C.TIME_UNITS}; dimensions (time, bnds).",
+            "data_type": "int32",
+            "unit": C.TIME_UNITS,
+        },
         {
             "name": "precip",
             "description": "Monthly CHIRPS v3.0 precipitation.",
@@ -817,19 +1034,16 @@ def write_cdh():
             "unit": "mm",
         },
     ]
+    title = f"SPEI monthly on the CHIRPS v3 0.05 degree grid ({PET_LABEL[PET]} PET)"
     rec = {
-        "cdh_schema_version": "v0.4.1",
-        "extensions": [
-            (
-                "https://cgiar-climate-data-hub.github.io/cdh-metadata-standard/v0.4.1/"
-                "extensions/cdh/schema.json"
-            )
-        ],
+        "cdh_schema_version": CDH_STANDARD,
+        "extensions": [f"{CDH_BASE}/extensions/cdh/schema.json"],
         "id": DATASET,
-        "title": f"SPEI monthly on the CHIRPS v3 0.05 degree grid ({PET} PET)",
+        "title": title,
+        "version": RECORD_VERSION,
         "description": (
             "Standardized Precipitation Evapotranspiration Index from CHIRPS v3.0 "
-            f"precipitation minus {PET_TEXT[PET]}. {DISTRIBUTION.capitalize()} fitted "
+            f"precipitation minus {PET_TEXT[PET]}. {DISTRIBUTION[0].upper() + DISTRIBUTION[1:]} fitted "
             f"per cell and calendar month over {CALIBRATION[0]}-{CALIBRATION[1]} by "
             f"{FITTING}."
         ),
@@ -839,14 +1053,22 @@ def write_cdh():
         "keywords": ["drought", "SPEI", "water balance", "monthly", "gridded"],
         "contact": [
             {
-                "organization": "Alliance of Bioversity International and CIAT",
-                "roles": ["producer", "processor", "maintainer"],
+                "organization": PRODUCER,
+                "roles": ["licensor", "producer", "processor", "maintainer"],
                 "url": "https://alliancebioversityciat.org/",
             }
         ],
+        "citation": {
+            "title": title,
+            "authors": [{"organization": PRODUCER}],
+            "date": today[:4],
+            "publisher": "Hugging Face",
+            "url": f"https://huggingface.co/datasets/{HF_REPO}",
+        },
         "related_publications": [
             {"doi": "10.1175/2009JCLI2909.1"},
             {"doi": "10.1002/joc.3887"},
+            {"doi": "10.1038/s41597-026-07096-4"},  # CHIRPS v3
         ],
         "created": today,
         "updated": today,
@@ -863,7 +1085,8 @@ def write_cdh():
                 )
                 - np.timedelta64(1, "D")
             ),
-            "update_frequency": "monthly",
+            # "monthly" once a scheduled update runs
+            "update_frequency": "irregular",
         },
         "structures": [
             {
@@ -911,11 +1134,19 @@ def write_cdh():
                 "media_type": "application/vnd.zarr; version=3",
             }
         ],
+        "cdh": {
+            "domain": ["climate"],
+            "usage": {
+                "not_recommended_for": [
+                    {"use": use, "reason": reason}
+                    for use, reason in NOT_SUITABLE + PET_CARD[PET]["not_suitable"]
+                ]
+            },
+        },
     }
     path = Path(OUTPUT, f"{DATASET}.yaml")
     header = (
-        "# yaml-language-server: $schema=https://cgiar-climate-data-hub.github.io/"
-        "cdh-metadata-standard/v0.4.1/schemas/profiles/cdh.schema.json\n"
+        f"# yaml-language-server: $schema={CDH_BASE}/schemas/profiles/cdh.schema.json\n"
     )
     path.write_text(
         header + yaml.safe_dump(rec, sort_keys=False, width=100), encoding="utf-8"
