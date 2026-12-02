@@ -366,37 +366,36 @@ def _chunks(grid: GridSpec) -> tuple[int, int]:
     return min(TILE, grid.height), min(TILE, grid.width)
 
 
-def create_store(
-    url_or_store, grid: GridSpec, months, windows, root_attrs: dict, var_attrs: dict
-):
-    """Create the empty cube: coordinates, bounds and every data array.
+def new_array(root, name, shape, chunks, dtype, dims, fill, attrs):
+    """Create ``name`` in ``root`` (Zstandard level 5), or return it if present."""
+    if name in root:
+        return root[name]
+    a = root.create_array(
+        name=name,
+        shape=shape,
+        chunks=chunks,
+        dtype=dtype,
+        dimension_names=dims,
+        fill_value=fill,
+        serializer=BytesCodec(),
+        compressors=[ZstdCodec(level=5)],
+    )
+    a.attrs.update(attrs)
+    return a
 
-    ``var_attrs`` maps array name -> extra attributes (method descriptions).
-    Arrays already present are left alone, so adding a window later only adds
-    its arrays.
+
+def create_coords(root, grid: GridSpec, months, time_bnds_name: str) -> None:
+    """Coordinates shared by the monthly index cubes.
+
+    ``time``, ``time_bnds`` (calendar months; ``time_bnds_name`` is its long
+    name), ``lat``, ``lon``, ``spatial_ref`` and ``month`` (1-12, the axis of
+    the fitted parameters). Arrays already present are left alone.
     """
-    root = zarr.open_group(url_or_store, mode="a")
-    root.attrs.update(root_attrs)
     n = len(months)
     lat, lon = grid.coords()
-    cy, cx = _chunks(grid)
-    zstd = [ZstdCodec(level=5)]
 
     def array(name, shape, chunks, dtype, dims, fill, attrs):
-        if name in root:
-            return root[name]
-        a = root.create_array(
-            name=name,
-            shape=shape,
-            chunks=chunks,
-            dtype=dtype,
-            dimension_names=dims,
-            fill_value=fill,
-            serializer=BytesCodec(),
-            compressors=zstd,
-        )
-        a.attrs.update(attrs)
-        return a
+        return new_array(root, name, shape, chunks, dtype, dims, fill, attrs)
 
     t = array(
         "time",
@@ -425,7 +424,7 @@ def create_store(
         {
             "units": TIME_UNITS,
             "calendar": "proleptic_gregorian",
-            "long_name": "calendar month bounds of precip and pet",
+            "long_name": time_bnds_name,
         },
     )
     tb[:] = bounds_days(months, 1)
@@ -475,6 +474,25 @@ def create_store(
         },
     )
     m[:] = np.arange(1, 13, dtype="int8")
+
+
+def create_store(
+    url_or_store, grid: GridSpec, months, windows, root_attrs: dict, var_attrs: dict
+):
+    """Create the empty cube: coordinates, bounds and every data array.
+
+    ``var_attrs`` maps array name -> extra attributes (method descriptions).
+    Arrays already present are left alone, so adding a window later only adds
+    its arrays.
+    """
+    root = zarr.open_group(url_or_store, mode="a")
+    root.attrs.update(root_attrs)
+    create_coords(root, grid, months, "calendar month bounds of precip and pet")
+    n = len(months)
+    cy, cx = _chunks(grid)
+
+    def array(name, shape, chunks, dtype, dims, fill, attrs):
+        return new_array(root, name, shape, chunks, dtype, dims, fill, attrs)
 
     space = (grid.height, grid.width)
     data_dims = ("time", "lat", "lon")

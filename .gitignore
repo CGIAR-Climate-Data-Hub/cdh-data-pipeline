@@ -1,4 +1,6 @@
 # Python-generated files
+tests/
+docs/
 __pycache__/
 .pytest_cache/
 *.py[oc]
@@ -20,3 +22,5 @@ output/
 
 # Source data
 input/
+
+RUN_ON_SERVER.md
