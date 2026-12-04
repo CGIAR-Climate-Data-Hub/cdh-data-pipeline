@@ -196,13 +196,17 @@ class DailyCube:
             raise ValueError(f"{var}: cell centres do not match the target grid")
         self.time_chunk = self.array.chunks[0]
 
-    def read(self, t0: int, t1: int, win: Window) -> np.ndarray:
-        """Days ``t0:t1`` over ``win``, physical float32, missing as NaN."""
-        raw = self.array[
+    def read_raw(self, t0: int, t1: int, win: Window) -> np.ndarray:
+        """Days ``t0:t1`` over ``win`` as stored (int16, missing = ``fill``)."""
+        return self.array[
             t0:t1,
             win.row0 + self.row_shift : win.row1 + self.row_shift,
             win.col0 + self.col_shift : win.col1 + self.col_shift,
         ]
+
+    def read(self, t0: int, t1: int, win: Window) -> np.ndarray:
+        """Days ``t0:t1`` over ``win``, physical float32, missing as NaN."""
+        raw = self.read_raw(t0, t1, win)
         out = raw.astype(np.float32) * np.float32(self.scale) + np.float32(self.offset)
         out[raw == self.fill] = np.nan
         return out
@@ -384,12 +388,15 @@ def new_array(root, name, shape, chunks, dtype, dims, fill, attrs):
     return a
 
 
-def create_coords(root, grid: GridSpec, months, time_bnds_name: str) -> None:
+def create_coords(
+    root, grid: GridSpec, months, time_bnds_name: str, month_axis: bool = True
+) -> None:
     """Coordinates shared by the monthly index cubes.
 
     ``time``, ``time_bnds`` (calendar months; ``time_bnds_name`` is its long
-    name), ``lat``, ``lon``, ``spatial_ref`` and ``month`` (1-12, the axis of
-    the fitted parameters). Arrays already present are left alone.
+    name), ``lat``, ``lon``, ``spatial_ref`` and, with ``month_axis``, ``month``
+    (1-12, the axis of the fitted parameters). Arrays already present are left
+    alone.
     """
     n = len(months)
     lat, lon = grid.coords()
@@ -462,6 +469,8 @@ def create_coords(root, grid: GridSpec, months, time_bnds_name: str) -> None:
                 "inverse_flattening": 298.257223563,
             }
         )
+    if not month_axis:
+        return
     m = array(
         "month",
         (12,),
