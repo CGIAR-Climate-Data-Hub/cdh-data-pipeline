@@ -79,7 +79,7 @@ OUTPUT = os.environ.get("CHIRPS_DAILY_OUTPUT", "output/chirps-v3-daily-rnl")
 STORE_NAME = "chirps-v3-daily-rnl.zarr"
 URL = f"{OUTPUT}/{STORE_NAME}"
 #: Hugging Face dataset repo; the store sits at ``<STORE_NAME>/`` inside it.
-HF_REPO = os.environ.get("CHIRPS_HF_REPO", "aaguilar90/chirps-v3-daily-rnl")
+HF_REPO = os.environ.get("CHIRPS_HF_REPO", "CGIAR-CDH/chirps-v3-daily-rnl")
 #: Sidecars published at the repo root, each only if present. ``update-state.json``
 #: goes too, so any machine can pick the updates up from the repo; the card and
 #: the CDH record (``chirps-v3-daily-rnl.yaml``) are written outside this recipe for now.

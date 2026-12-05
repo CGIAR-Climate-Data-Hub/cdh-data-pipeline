@@ -52,7 +52,7 @@ OUTPUT = os.environ.get("CHIRTS_OUTPUT", "output/chirts-era5-daily")
 STORE_NAME = "chirts-era5-daily.zarr"
 URL = f"{OUTPUT}/{STORE_NAME}"
 #: Hugging Face dataset repo; the store sits at ``<STORE_NAME>/`` inside it.
-HF_REPO = os.environ.get("CHIRTS_HF_REPO", "aaguilar90/chirts-era5-daily")
+HF_REPO = os.environ.get("CHIRTS_HF_REPO", "CGIAR-CDH/chirts-era5-daily")
 #: Sidecars published at the repo root, each only if present. ``update-state.json``
 #: goes too, so any machine can pick the updates up from the repo; the card and
 #: the CDH record (``chirts-era5-daily.yaml``) are written outside this recipe for now.

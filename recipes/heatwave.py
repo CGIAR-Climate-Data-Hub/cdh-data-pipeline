@@ -122,7 +122,7 @@ MIN_SPELL = H.MIN_SPELL
 #: ERA5, whose preliminary days are replaced by final ones a few months later.
 RECOMPUTE_MONTHS = 3
 
-CHIRTS_REPO = "aaguilar90/chirts-era5-daily"
+CHIRTS_REPO = "CGIAR-CDH/chirts-era5-daily"
 CHIRTS_STORE = "chirts-era5-daily.zarr"
 CHIRPS_GRID = GridSpec(height=2400, width=7200, res=0.05, north=60.0, nodata=-9999.0)
 

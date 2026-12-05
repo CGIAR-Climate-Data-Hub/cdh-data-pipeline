@@ -82,15 +82,15 @@ CALIBRATION = (1991, 2020)
 #: its latest months after first release.
 RECOMPUTE_MONTHS = 6
 
-CHIRPS_REPO = "aaguilar90/chirps-v3-daily-rnl"
+CHIRPS_REPO = "CGIAR-CDH/chirps-v3-daily-rnl"
 CHIRPS_STORE = "chirps-v3-daily-rnl.zarr"
-CHIRTS_REPO = "aaguilar90/chirts-era5-daily"
+CHIRTS_REPO = "CGIAR-CDH/chirts-era5-daily"
 CHIRTS_STORE = "chirts-era5-daily.zarr"
 
 #: The target grid is the CHIRPS grid.
 CHIRPS_GRID = GridSpec(height=2400, width=7200, res=0.05, north=60.0, nodata=-9999.0)
 
-HF_REPO = os.environ.get("SPEI_HF_REPO", f"aaguilar90/{DATASET}")
+HF_REPO = os.environ.get("SPEI_HF_REPO", f"CGIAR-CDH/{DATASET}")
 HF_SIDECARS = ("README.md", "sources.json", "inputs.json", f"{DATASET}.yaml")
 
 PET_TEXT = {
