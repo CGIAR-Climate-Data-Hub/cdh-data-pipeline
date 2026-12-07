@@ -334,8 +334,17 @@ class CubeUpdater:
     def apply(
         self, plan: CubePlan, keep_downloads: bool = False, progress: bool = True
     ) -> dict:
-        import rasterio
+        """Download, check and write the planned days.
 
+        Two passes. The first downloads every planned raster and reads it, so it is
+        known which days can be written before anything is. The second grows the
+        time axis only to the newest new day that every variable could read, and
+        writes the days that were read, in runs of consecutive days. A day that
+        could not be read is never written: an existing day keeps the values it
+        has, a new day stays fill. Either way it is left unrecorded, so the next
+        run retries it. ``time_coverage_end`` therefore never names a trailing day
+        that some variable is missing.
+        """
         if plan.empty:
             return {"written": 0, "seconds": 0.0}
 
@@ -343,103 +352,114 @@ class CubeUpdater:
         state.update(self.extra_state)
         store = cube_store(self.url)
         root = open_for_write(store)
-        # A reader that finds this false is looking at a store mid-write.
-        root.attrs["build_complete"] = False
-
-        # Grow the axis first, so every write lands on a real index.
-        newest = max(r.day for v in self.variables for r in plan.for_variable(v.key))
         axis = self._axis(root)
-        if newest > axis[-1]:
-            n = (np.datetime64(newest, "D") - np.datetime64(axis[0], "D")).astype(
-                int
-            ) + 1
-            stored = np.asarray(root["time"][:])
-            for var in self.variables:
-                a = root[var.nc_name]
-                a.resize((n, a.shape[1], a.shape[2]))
-            root["time"].resize((n,))
-            s0 = int(stored[0])
-            root["time"][len(stored) : n] = np.arange(
-                s0 + len(stored), s0 + n, dtype="int32"
-            )
-            axis = self._axis(root)
-            if progress:
-                log.info("  axis extended to %s", axis[-1])
-
-        index = {d: i for i, d in enumerate(axis)}
+        old_end = axis[-1]
         t0 = _time.time()
-        written = 0
         failed: list[str] = []
 
+        # Pass 1: download and read everything, writing nothing.
+        todo = {v.key: plan.for_variable(v.key) for v in self.variables}
+        paths: dict[str, list[Path | None]] = {}
+        readable: dict[str, set[date]] = {}
         for var in self.variables:
-            todo = plan.for_variable(var.key)
-            if not todo:
+            if not todo[var.key]:
                 continue
-            bucket = state["days"].setdefault(var.key, {})
-            for run in _contiguous(todo):
-                if progress:
-                    log.info(
-                        "  %s: %s -> %s (%d day(s))",
-                        var.key,
-                        run[0].day,
-                        run[-1].day,
-                        len(run),
-                    )
-                paths = self.remote.download_many(
-                    run, self.cache_dir, workers=self.workers, progress=progress
-                )
-                block = np.full(
-                    (len(run), self.grid.height, self.grid.width),
-                    var.fill,
-                    dtype=var.dtype,
-                )
-                good = []
-                # paths is positional: a failed download is None at its own index,
-                # so a day never takes another day's raster.
-                for i, (r, p) in enumerate(zip(run, paths)):
+            paths[var.key] = self.remote.download_many(
+                todo[var.key], self.cache_dir, workers=self.workers, progress=progress
+            )
+            readable[var.key] = set()
+            # paths is positional: a failed download is None at its own index, so
+            # a day never takes another day's raster.
+            for r, p in zip(todo[var.key], paths[var.key]):
+                try:
                     if p is None:
-                        failed.append(f"{var.key} {r.day}: download failed")
-                        continue
-                    try:
-                        with rasterio.open(p) as src:
-                            if (src.height, src.width) != (
-                                self.grid.height,
-                                self.grid.width,
-                            ):
-                                raise ValueError(f"grid {src.height}x{src.width}")
-                            arr = src.read(1).astype(np.float32, copy=False)
-                    except Exception as exc:  # noqa: BLE001  reported below
-                        failed.append(
-                            f"{var.key} {r.day}: {type(exc).__name__}: {str(exc)[:60]}"
-                        )
-                        continue
-                    arr[arr == self.grid.nodata] = np.nan
-                    block[i] = var.encode(arr)
-                    good.append(r)
+                        raise OSError("download failed")
+                    self._read(p)
+                except Exception as exc:  # noqa: BLE001  reported per day
+                    why = f"{type(exc).__name__}: {str(exc)[:60]}"
+                    failed.append(f"{var.key} {r.day}: {why}")
+                    log.warning(
+                        "  %s %s could not be read (%s); %s; retried next run",
+                        var.key,
+                        r.day,
+                        why,
+                        "kept existing values"
+                        if r.day <= old_end
+                        else "left nodata (new day)",
+                    )
+                    continue
+                readable[var.key].add(r.day)
 
-                i0 = index[run[0].day]
-                root[var.nc_name][i0 : i0 + len(run)] = block
-                del block
-                written += len(good)
-                # Only record what actually landed: a day whose download was
-                # corrupt must stay unrecorded so the next run retries it.
-                for r in good:
-                    bucket[r.day.isoformat()] = r.signature
-                self.save_state(state)  # checkpoint per run
-                if not keep_downloads:
-                    for p in paths:
-                        if p is not None:
-                            p.unlink(missing_ok=True)
+        # The axis is shared, so it ends at the newest new day all variables read.
+        horizon = old_end
+        heads = [
+            max((d for d in readable[k] if d > old_end), default=old_end)
+            for k in readable
+            if any(r.day > old_end for r in todo[k])
+        ]
+        if heads:
+            horizon = min(heads)
+        for k, days in readable.items():
+            later = sorted(d for d in days if d > horizon)
+            for d in later:
+                log.warning(
+                    "  %s %s read, but not every variable has it yet; "
+                    "not written, retried next run",
+                    k,
+                    d,
+                )
+            days.difference_update(later)
+
+        written = 0
+        if any(readable.values()):
+            # A reader that finds this false is looking at a store mid-write.
+            root.attrs["build_complete"] = False
+            if horizon > old_end:
+                self._grow(root, horizon)
+                if progress:
+                    log.info("  axis extended to %s", horizon)
+
+            # Pass 2: write the days that were read, in consecutive runs.
+            for var in self.variables:
+                ok = [r for r in todo[var.key] if r.day in readable.get(var.key, ())]
+                if not ok:
+                    continue
+                bucket = state["days"].setdefault(var.key, {})
+                where = dict(zip(todo[var.key], paths[var.key]))
+                for run in _contiguous(ok):
+                    if progress:
+                        log.info(
+                            "  %s: %s -> %s (%d day(s))",
+                            var.key,
+                            run[0].day,
+                            run[-1].day,
+                            len(run),
+                        )
+                    block = np.stack([var.encode(self._read(where[r])) for r in run])
+                    i0 = (run[0].day - axis[0]).days
+                    root[var.nc_name][i0 : i0 + len(run)] = block
+                    del block
+                    written += len(run)
+                    for r in run:
+                        bucket[r.day.isoformat()] = r.signature
+                    self.save_state(state)  # checkpoint per run
+
+        if not keep_downloads:
+            for ps in paths.values():
+                for p in ps:
+                    if p is not None:
+                        p.unlink(missing_ok=True)
 
         axis = self._axis(root)
         now = datetime.now().isoformat(timespec="seconds")
-        root.attrs["time_coverage_start"] = str(axis[0])
-        root.attrs["time_coverage_end"] = str(axis[-1])
-        root.attrs["last_updated"] = now
-        root.attrs["build_complete"] = True
-        zarr.consolidate_metadata(store)
-        state["updated"] = now
-        self.save_state(state)
+        if written:
+            root.attrs["time_coverage_start"] = str(axis[0])
+            root.attrs["time_coverage_end"] = str(axis[-1])
+            root.attrs["last_updated"] = now
+            root.attrs["build_complete"] = True
+            zarr.consolidate_metadata(store)
+            state["updated"] = now
+            self.save_state(state)
 
         out = {
             "written": written,
@@ -450,13 +470,35 @@ class CubeUpdater:
             out["failed"] = failed
             if progress:
                 log.warning(
-                    "%d day(s) could not be read and stay nodata; "
-                    "they will be retried next run",
+                    "%d day(s) could not be read; existing days kept their values, "
+                    "new days stay nodata, and all are retried next run",
                     len(failed),
                 )
-                for f in failed[:10]:
-                    log.warning("    %s", f)
         return out
+
+    def _read(self, path: Path) -> np.ndarray:
+        """One raster as float32, nodata as NaN; raises if it is not on the grid."""
+        import rasterio
+
+        with rasterio.open(path) as src:
+            if (src.height, src.width) != (self.grid.height, self.grid.width):
+                raise ValueError(f"grid {src.height}x{src.width}")
+            arr = src.read(1).astype(np.float32, copy=False)
+        arr[arr == self.grid.nodata] = np.nan
+        return arr
+
+    def _grow(self, root, newest: date) -> None:
+        """Extend the time axis, and every variable with it, through ``newest``."""
+        stored = np.asarray(root["time"][:])
+        s0 = int(stored[0])
+        n = (newest - (EPOCH + np.timedelta64(s0, "D")).astype(object)).days + 1
+        for var in self.variables:
+            a = root[var.nc_name]
+            a.resize((n, a.shape[1], a.shape[2]))
+        root["time"].resize((n,))
+        root["time"][len(stored) : n] = np.arange(
+            s0 + len(stored), s0 + n, dtype="int32"
+        )
 
     def update(
         self,

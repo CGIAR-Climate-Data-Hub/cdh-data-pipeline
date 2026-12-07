@@ -282,7 +282,7 @@ class ChirtsArchive(ArchiveRemote):
 
     Note ``/experimental/``, not ``/products/``: the ``CHIRTSdaily`` published
     alongside is the station-blended v1.0, frozen at 1983-2016. This one is the
-    ERA5 reconstruction, 1959 to present.
+    ERA5 reconstruction, 1980 to present (the cube starts in 1981).
     """
 
     BASE = "https://data.chc.ucsb.edu/experimental/CHIRTS-ERA5"
