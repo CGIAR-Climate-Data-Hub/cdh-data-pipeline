@@ -186,6 +186,13 @@ CHIRTS_CITATION = """\
 METHOD_CITATION = """\
 * Perkins, S. E. & Alexander, L. V. (2013). On the measurement of heat waves.
   J. Climate 26, 4500-4517. doi:10.1175/JCLI-D-12-00383.1
+* Nissan, H., Burkart, K., Coughlan de Perez, E., Van Aalst, M. & Mason, S.
+  (2017). Defining and predicting heat waves in Bangladesh. J. Appl. Meteor.
+  Climatol. 56, 2653-2670. doi:10.1175/JAMC-D-17-0035.1
+* Barrios-Perez, C., Okada, K., Garces Varon, G., Ramirez-Villegas, J.,
+  Rebolledo, M. C. & Prager, S. D. (2021). How does El Nino Southern
+  Oscillation affect rice-producing environments in central Colombia? Agric.
+  For. Meteorol. 306, 108443. doi:10.1016/j.agrformet.2021.108443
 * Zhang, X., Hegerl, G., Zwiers, F. W. & Kenyon, J. (2005). Avoiding
   inhomogeneity in percentile-based indices of temperature extremes. J.
   Climate 18, 1641-1651. doi:10.1175/JCLI3366.1
@@ -677,6 +684,20 @@ def _caveats() -> list[str]:
             f"  Updates recompute the latest {RECOMPUTE_MONTHS} months, because recent "
             "ERA5 days are\n  revised."
         ),
+        textwrap.fill(
+            f"The {MIN_SPELL}-{one} minimum follows Perkins & Alexander (2013), who "
+            "measure heat waves as at least 3 consecutive days above a percentile "
+            "threshold. Nissan et al. (2017) define heat waves in Bangladesh as 3 "
+            "consecutive days with both minimum and maximum temperature above their "
+            "95th percentiles. Barrios-Perez et al. (2021), following Nissan et al., "
+            "count day-heat (night-heat) waves of three or more consecutive heat "
+            "days (nights) for rice in central Colombia, with fixed thresholds "
+            "(Tmax above 33 degC, Tmin above 23 degC, upper limits for rice); these "
+            "datasets use a percentile threshold per cell instead.",
+            78,
+            subsequent_indent="  ",
+            break_on_hyphens=False,
+        ),
         (
             f"Chunks are ({C.TIME_CHUNK} months, {C.TILE}, {C.TILE} cells), as the "
             "CDH SPEI and SPI\n  cubes: regional time series are fast, global maps "
@@ -810,8 +831,8 @@ float32 with NaN outside land; `spell_mean` is decoded to days automatically
   quantile (linear interpolation) of all daily values of {BASELINE[0]}-{BASELINE[1]};
   a {one} is warm when it is strictly above the threshold; per calendar month,
   the warm {w} and the runs of at least {MIN_SPELL} consecutive warm {w} inside the
-  month (as Perkins & Alexander 2013 use 3 days), their number, mean and maximum
-  length.
+  month (the 3-day minimum of Perkins & Alexander 2013, Nissan et al. 2017 and
+  Barrios-Perez et al. 2021), their number, mean and maximum length.
 * Storage: Zarr v3, Zstandard level 5, chunks ({C.TIME_CHUNK}, {C.TILE}, {C.TILE}).
 * Code: https://github.com/CGIAR-Climate-Data-Hub/cdh-data-pipeline
 
@@ -932,6 +953,8 @@ def write_cdh():
             {"doi": "10.1038/s41597-020-00643-7"},  # Verdin et al. 2020
             {"doi": "10.1175/JCLI-D-18-0698.1"},  # Funk et al. 2019
             {"doi": "10.1175/JCLI-D-12-00383.1"},  # Perkins & Alexander 2013
+            {"doi": "10.1175/JAMC-D-17-0035.1"},  # Nissan et al. 2017
+            {"doi": "10.1016/j.agrformet.2021.108443"},  # Barrios-Perez et al. 2021
         ],
         "created": today,
         "updated": today,
