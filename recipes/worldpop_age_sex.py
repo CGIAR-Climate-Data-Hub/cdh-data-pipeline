@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 import rioxarray  # noqa: F401  registers .rio
 import xarray as xr
-from zarr.codecs import ZstdCodec
+from zarr.codecs import TransposeCodec, ZstdCodec
 from zarr.storage import ObjectStore
 
 from cdh_data_pipeline import (
@@ -95,8 +95,15 @@ ENCODING = {
         "_FillValue": -1,
         # zarr's own fill: unwritten and all-nodata chunks then read as nodata.
         "fill_value": -1,
-        # zstd 9 matched blosc-zstd with bitshuffle and beat byte shuffle by 20%.
-        # Level 15 is 7% smaller but 3x slower to write.
+        # Stored with a cell's 40 age/sex values side by side (y, x before age,
+        # sex) rather than as 40 maps in a row. The values are alike and empty
+        # cells become runs of 40 fills: the full store went from 46.3 to 22.6 GB, and
+        # it is no slower to write. Readers see the same dimensions. GDAL 3.12 reads
+        # it; GDAL <= 3.10 reads no zarr-python v3 store, with or without this.
+        "filters": (TransposeCodec(order=(0, 3, 4, 1, 2)),),
+        # On the transposed layout, level 15 is ~15% smaller but 8x slower to
+        # write. Byte shuffle is ~25% smaller but zarr v3 has it only in blosc,
+        # which rasterio's bundled GDAL lacks.
         "compressors": (ZstdCodec(level=9),),
     }
 }
