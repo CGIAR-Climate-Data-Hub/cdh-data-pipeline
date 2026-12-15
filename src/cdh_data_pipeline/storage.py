@@ -1,6 +1,7 @@
 """Object-store access and raster loading."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import rioxarray as rxr
@@ -60,13 +61,39 @@ def put_file(url, path):
     put_bytes(url, Path(path).read_bytes())
 
 
-def open_raster(url, name=None, *, chunks=None):
+def upload_dir(src, url, *, workers=16):
+    """Upload a local directory to ``url``, deleting whatever was there first.
+
+    zarr.json files go last, so the store has no metadata until its chunks are
+    all up. Large files are sent as multipart uploads.
+    """
+    src = Path(src)
+    # Clearing a prefix is destructive: only replace a copy of this directory.
+    if url.rstrip("/").rsplit("/", 1)[-1] != src.name:
+        raise ValueError(f"{url} does not end in {src.name}; refusing to clear it")
+    files = [p for p in src.rglob("*") if p.is_file()]
+    store = open_store(url)
+    clear_store(store)
+
+    def put(path):
+        store.put(path.relative_to(src).as_posix(), path)
+
+    with ThreadPoolExecutor(workers) as pool:
+        list(pool.map(put, [p for p in files if p.name != "zarr.json"]))
+        list(pool.map(put, [p for p in files if p.name == "zarr.json"]))
+    size = sum(p.stat().st_size for p in files)
+    log.info("uploaded %s (%d files, %.1f GB)", url, len(files), size / 1e9)
+
+
+def open_raster(url, name=None, *, chunks=None, lock=None):
     """Read a raster as float32, nodata as NaN, attrs cleared.
 
     Single-band rasters drop the ``band`` dim; multi-band keep it (numbered 1..N).
     ``chunks=None`` loads eagerly; ``chunks=-1`` keeps it lazy as one dask chunk.
+    ``lock=False`` lets dask threads read in parallel, each with its own file
+    handle. The default lock serialises every read in the process.
     """
-    da = rxr.open_rasterio(url, masked=True, chunks=chunks)
+    da = rxr.open_rasterio(url, masked=True, chunks=chunks, lock=lock)
     assert isinstance(da, xr.DataArray)
     if "band" in da.dims and da.sizes["band"] == 1:
         da = da.squeeze("band", drop=True)
