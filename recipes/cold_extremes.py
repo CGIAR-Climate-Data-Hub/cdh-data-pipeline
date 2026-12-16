@@ -130,16 +130,18 @@ CHIRTS_ATTRIBUTION = (
     "licensed under CC BY 4.0 (https://www.chc.ucsb.edu/data/chirts-era5)"
 )
 
-#: Known CHIRTS-ERA5 Tmin defects (card caveat); figures from the pilot
-#: (docs/cold_extremes_validation.md).
+#: Known CHIRTS-ERA5 Tmin defects (card caveat); figures from verify.json of the
+#: global build (1981-01 to 2026-10).
 BAD_CELLS = (
-    "About 100 cells in Fiji just east of 180 degrees (16-21 S) and single coastal "
-    "cells in southeast Alaska (56.0 N, 134.1 W), Gujarat (22.2 N, 72.5 E) and the "
-    "Sulu Archipelago (6.0 N, 121.5 E) have physically implausible Tmin values in "
-    "CHIRTS-ERA5 (the same cells are flagged in the CDH warm-night dataset). The "
-    "values are in the CHC CHIRTS-ERA5 GeoTIFFs themselves and are kept as they "
-    "are; thresholds, cold days, frost days and TNn in these cells are not "
-    "meaningful."
+    "CHIRTS-ERA5 has physically implausible Tmin values in a few cells: 102 land "
+    "cells in Fiji (16-21 S, around 180 degrees) have impossible Tmin every "
+    "January-March, with TNn as low as about -68 degC; single coastal cells in "
+    "Gujarat (22.225 N, 72.475 E; 31 months, lowest TNn -99.8 degC), on the Sulu "
+    "Sea coast (5.975 N, 121.525 E; 5 months, lowest TNn -91.2 degC) and in "
+    "southeast Alaska (56.0 N, 134.1 W) are also affected (the same cells are "
+    "flagged in the CDH warm-night dataset). The values are in the CHC CHIRTS-ERA5 "
+    "GeoTIFFs themselves and are kept as they are; thresholds, cold days, frost "
+    "days and TNn in these cells are not meaningful."
 )
 
 #: (use, reason) shown under "Not suitable for" in the card and written to
@@ -178,30 +180,32 @@ CHIRTS_CITATION = """\
 * Verdin, A., Funk, C., Peterson, P., Landsfeld, M., Tuholske, C. & Grace, K.
   (2020). Development and validation of the CHIRTS-daily quasi-global
   high-resolution daily temperature data set. Sci. Data 7, 303.
-  doi:10.1038/s41597-020-00643-7
+  https://doi.org/10.1038/s41597-020-00643-7
 * Funk, C., Peterson, P., Peterson, S., Shukla, S., Davenport, F., Michaelsen,
   J., et al. (2019). A high-resolution 1983-2016 Tmax climate data record based
   on infrared temperatures and stations by the Climate Hazard Center. J.
-  Climate 32, 5639-5658. doi:10.1175/JCLI-D-18-0698.1
-* Copernicus Climate Change Service (C3S) (2017). ERA5: Fifth generation of
-  ECMWF atmospheric reanalyses of the global climate. Copernicus Climate Change
-  Service Climate Data Store (CDS).
+  Climate 32, 5639-5658. https://doi.org/10.1175/JCLI-D-18-0698.1
+* Hersbach, H., Bell, B., Berrisford, P., Hirahara, S., Horanyi, A.,
+  Munoz-Sabater, J., et al. (2020). The ERA5 global reanalysis. Q. J. R.
+  Meteorol. Soc. 146, 1999-2049. https://doi.org/10.1002/qj.3803
 """
 METHOD_CITATION = """\
 * IPCC (2021). Annex VI: Climatic Impact-driver and Extreme Indices. In Climate
   Change 2021: The Physical Science Basis. Contribution of Working Group I to
   the Sixth Assessment Report of the Intergovernmental Panel on Climate Change.
-  Cambridge University Press, 2205-2214. doi:10.1017/9781009157896.020
+  Cambridge University Press, 2205-2214.
+  https://doi.org/10.1017/9781009157896.020
 * Lavaysse, C., Cammalleri, C., Dosio, A., van der Schrier, G., Toreti, A. &
   Vogt, J. (2018). Towards a monitoring system of temperature extremes in
   Europe. Nat. Hazards Earth Syst. Sci. 18, 91-104.
-  doi:10.5194/nhess-18-91-2018
+  https://doi.org/10.5194/nhess-18-91-2018
 * Jackson, N. D., Konar, M., Debaere, P. & Sheffield, J. (2021). Crop-specific
   exposure to extreme temperature and moisture for the globe for the last half
-  century. Environ. Res. Lett. 16, 064006. doi:10.1088/1748-9326/abf8e0
+  century. Environ. Res. Lett. 16, 064006.
+  https://doi.org/10.1088/1748-9326/abf8e0
 * Zhang, X., Hegerl, G., Zwiers, F. W. & Kenyon, J. (2005). Avoiding
   inhomogeneity in percentile-based indices of temperature extremes. J.
-  Climate 18, 1641-1651. doi:10.1175/JCLI3366.1
+  Climate 18, 1641-1651. https://doi.org/10.1175/JCLI3366.1
 """
 METHOD_DOIS = [
     "10.1017/9781009157896.020",  # IPCC AR6 WGI Annex VI
@@ -883,6 +887,12 @@ def write_card():
     ps = _percentiles()
     first, last = pins["months"]
     pl = ", ".join(map(str, ps[:-1])) + f" and {ps[-1]}" if len(ps) > 1 else str(ps[0])
+    nth = [f"{p}th" for p in ps]
+    pct = (
+        ", ".join(nth[:-1]) + f" and {nth[-1]} percentiles"
+        if len(ps) > 1
+        else f"{nth[0]} percentile"
+    )
     lo = ps[0]
     url = f"https://huggingface.co/datasets/{HF_REPO}"
     region = "global " if BBOX is None else ""
@@ -893,6 +903,7 @@ def write_card():
 license: cc-by-4.0
 pretty_name: {TITLE}
 tags: [cold-extremes, frost, temperature, climate, monthly, gridded, zarr]
+viewer: false
 ---
 
 # {TITLE}
@@ -901,7 +912,7 @@ Monthly counts of cold days, frost days and their spells, and the month's
 lowest minimum temperature, for every month from {first[:4]} to {last}, on the
 {region}CHIRPS v3 grid (0.05 degree, {lats}), stored as a chunked Zarr v3
 datacube. They are computed from CHIRTS-ERA5 {TEMPERATURE}. A cold day is one
-with Tmin below the cell's {pl}th percentile of {BASELINE[0]}-{BASELINE[1]}; a
+with Tmin below the cell's {pct} of {BASELINE[0]}-{BASELINE[1]}; a
 frost day one with Tmin below 0 degC; a spell is at least {MIN_SPELL}
 consecutive such days within the month. Only land cells have values.
 
