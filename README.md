@@ -37,6 +37,8 @@ Pangeo Forge.
     Open Data COGs in place as `map.vrt` (STAC items built from the tile grid)
     plus `class-codes.json`; no data is copied
   - `glw4.py`: GLW4 livestock density
+  - `hydrosheds.py`: HydroRIVERS and HydroLAKES v1.0, each as one global
+    GeoParquet under its own dataset prefix, plus a lakes table without shapes
   - `mapspam.py`: MapSPAM 2020 V2r2 crop statistics
   - `jrc_glofas.py`: JRC GloFAS flood hazard maps. Indexes the upstream tiled
     COGs in place as STAC GeoParquet per collection plus `depth.vrt` and
