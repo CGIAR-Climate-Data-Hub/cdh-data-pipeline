@@ -1,11 +1,14 @@
 """Parquet / GeoParquet writer."""
 
+import tempfile
+from pathlib import Path
+
 import geopandas as gpd
 import numpy as np
 import pandas as pd
 
 from cdh_data_pipeline.recipe import log
-from cdh_data_pipeline.storage import open_fs
+from cdh_data_pipeline.storage import put_file, upload_dir
 
 _PARQUET_OPTS = {
     "compression": "zstd",
@@ -24,7 +27,6 @@ def write_parquet(df, url, *, sort=True, **kwargs):
     list of columns sorts by those first (then Hilbert, for geometry).
     Extra kwargs go to pyarrow, e.g. ``partition_cols`` (plain DataFrames only).
     """
-    fs = open_fs(url)
     opts = {"index": False, **_PARQUET_OPTS, **kwargs}
     if opts.get("compression") == "zstd":
         opts.setdefault("compression_level", 9)
@@ -57,5 +59,17 @@ def write_parquet(df, url, *, sort=True, **kwargs):
     elif keys:
         df = df.sort_values(keys)
     log.info("writing %s (%d rows)", url, len(df))
-    df.to_parquet(url, filesystem=fs, **opts)
+    if "://" not in url:
+        df.to_parquet(url, **opts)
+    else:
+        # Write locally, then upload: a slow compress would otherwise hold a
+        # multipart upload open for minutes, and a failed upload is a cheap retry.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / url.rpartition("/")[2]
+            df.to_parquet(path, **opts)
+            # partition_cols writes a directory of files.
+            if path.is_dir():
+                upload_dir(path, url)
+            else:
+                put_file(url, path)
     log.info("wrote %s", url)

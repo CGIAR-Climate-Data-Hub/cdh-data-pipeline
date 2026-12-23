@@ -7,7 +7,6 @@ from pathlib import Path
 
 import rioxarray as rxr
 import xarray as xr
-from obstore.fsspec import FsspecStore
 from obstore.store import LocalStore, from_url
 
 from cdh_data_pipeline.recipe import log
@@ -15,12 +14,11 @@ from cdh_data_pipeline.recipe import log
 
 def open_store(url):
     """Return an obstore store for a local path or URL."""
-    return from_url(url) if "://" in url else LocalStore(url, mkdir=True)
-
-
-def open_fs(url):
-    """Return an fsspec filesystem for a local path or URL, for pyarrow writers."""
-    return FsspecStore(url.split("://")[0] if "://" in url else "file")
+    if "://" in url:
+        # Multipart uploads send several 5-10 MB parts at once; on a slow uplink
+        # each one outlives object_store's 30 s default request timeout.
+        return from_url(url, client_options={"timeout": "10min"})
+    return LocalStore(url, mkdir=True)
 
 
 def clear_store(store):
@@ -44,7 +42,7 @@ _ATTRS = {
 
 
 def put_bytes(url, data):
-    """Write bytes to a local path or object-store URL, with a Content-Type by suffix."""
+    """Write bytes or a local ``Path`` to a path or URL, with a Content-Type by suffix."""
     prefix, _, name = url.rpartition("/")
     # LocalStore raises NotImplementedError on any attributes
     attrs = _ATTRS.get(Path(name).suffix) if "://" in url else None
@@ -58,8 +56,8 @@ def write_json(url, data):
 
 
 def put_file(url, path):
-    """Upload a local file to a local path or object-store URL."""
-    put_bytes(url, Path(path).read_bytes())
+    """Upload a local file to a local path or object-store URL, streamed from disk."""
+    put_bytes(url, Path(path))
 
 
 def upload_dir(src, url, *, workers=16):
