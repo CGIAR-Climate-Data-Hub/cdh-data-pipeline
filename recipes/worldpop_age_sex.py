@@ -1,8 +1,7 @@
 """WorldPop age and sex structures (R2025A, 1 km, UN-adjusted) -> Zarr store.
 
-Run from the repo root: uv run recipes/worldpop_age_sex.py
-Then, once the local store looks right:
-    uv run --env-file .env recipes/worldpop_age_sex.py publish
+Run from the repo root: uv run --env-file .env recipes/worldpop_age_sex.py
+To build without publishing, name the steps: ... worldpop_age_sex.py fetch build_zarr
 
 The source is one 15.6 GB zip per year (250 GB in all). The server ignores
 range requests and caps each connection at ~5-9 MB/s, so fetch downloads
@@ -11,10 +10,9 @@ PREFETCH zips at once. Each zip's 40 female and male GeoTIFFs are extracted
 extracted, so fetch resumes where it stopped.
 
 build_zarr writes the store locally, from scratch on every run (~7 min a year).
-publish uploads it to OUTPUT, replacing any published copy, and only runs when
-named. It starts over if interrupted (46 GB, ~73k files). To finish an
-interrupted upload, or to update only what changed after a rebuild, sync with
-rclone instead (rclone sync <LOCAL> s3:<bucket/path of ZARR> --checksum).
+publish syncs it to OUTPUT (22.6 GB, ~73k files): it uploads only files whose
+checksum changed, so a rerun resumes an interrupted upload and the published
+copy stays readable throughout.
 """
 
 import http.client
@@ -46,7 +44,7 @@ NAME = "worldpop-age-sex-1km-ua-r2025a-v1"
 # INPUT holds the zips in flight and one folder of GeoTIFFs per year.
 # Gitignored under input/.
 INPUT = "input/worldpop-age-sex"
-# The store is built here, then uploaded by publish. Gitignored under output/.
+# The store is built here, then synced to ZARR by publish. Gitignored under output/.
 LOCAL = f"output/{NAME}/{NAME}.zarr"
 OUTPUT = f"s3://digital-atlas/cdh/data/{NAME}"
 ZARR = f"{OUTPUT}/{NAME}.zarr"
@@ -225,9 +223,9 @@ def build_zarr():
 
 
 def publish():
-    """Upload the local store to OUTPUT, replacing any published copy."""
+    """Sync the local store to OUTPUT, uploading only changed files."""
     upload_dir(LOCAL, ZARR)
 
 
 if __name__ == "__main__":
-    run(fetch, build_zarr, optional=(publish,))
+    run(fetch, build_zarr, publish)
