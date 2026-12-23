@@ -1,5 +1,6 @@
 """Object-store access and raster loading."""
 
+import hashlib
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -62,27 +63,32 @@ def put_file(url, path):
 
 
 def upload_dir(src, url, *, workers=16):
-    """Upload a local directory to ``url``, deleting whatever was there first.
+    """Make ``url`` match the local directory ``src``, uploading only changed files.
 
-    zarr.json files go last, so the store has no metadata until its chunks are
-    all up. Large files are sent as multipart uploads.
+    zarr.json files go last, so new metadata never points at chunks not yet up.
     """
     src = Path(src)
-    # Clearing a prefix is destructive: only replace a copy of this directory.
+    # Extra remote files are deleted: only sync onto a copy of this directory.
     if url.rstrip("/").rsplit("/", 1)[-1] != src.name:
-        raise ValueError(f"{url} does not end in {src.name}; refusing to clear it")
-    files = [p for p in src.rglob("*") if p.is_file()]
+        raise ValueError(f"{url} does not end in {src.name}; refusing to sync")
     store = open_store(url)
-    clear_store(store)
+    # S3's ETag is the MD5 of any object uploaded in one part.
+    remote = {m["path"]: m["e_tag"].strip('"') for batch in store.list() for m in batch}
+    local = {p.relative_to(src).as_posix(): p for p in src.rglob("*") if p.is_file()}
 
-    def put(path):
-        store.put(path.relative_to(src).as_posix(), path)
+    def put(key):
+        path = local[key]
+        if remote.get(key) == hashlib.md5(path.read_bytes()).hexdigest():
+            return 0
+        store.put(key, path)
+        return 1
 
     with ThreadPoolExecutor(workers) as pool:
-        list(pool.map(put, [p for p in files if p.name != "zarr.json"]))
-        list(pool.map(put, [p for p in files if p.name == "zarr.json"]))
-    size = sum(p.stat().st_size for p in files)
-    log.info("uploaded %s (%d files, %.1f GB)", url, len(files), size / 1e9)
+        n = sum(pool.map(put, [k for k in local if not k.endswith("zarr.json")]))
+        n += sum(pool.map(put, [k for k in local if k.endswith("zarr.json")]))
+    if gone := [k for k in remote if k not in local]:
+        store.delete(gone)
+    log.info("synced %s (%d of %d files uploaded)", url, n, len(local))
 
 
 def open_raster(url, name=None, *, chunks=None, lock=None):
