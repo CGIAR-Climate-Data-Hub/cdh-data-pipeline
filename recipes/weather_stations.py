@@ -9,6 +9,8 @@ The share-alike term covers the merged file, so the output is CC BY-SA 4.0.
 
 Locations only, no observations. OSCAR keeps fixed land and lake stations of
 any status. Rows that repeat a coordinate are dropped, GHCN-Daily kept first.
+first_year and last_year are the years with data for GHCN-Daily, and the years
+established and closed for OSCAR (last_year empty while a station is open).
 Both lists change daily, so a rebuild is a new snapshot.
 
 Run from the repo root: uv run recipes/weather_stations.py
@@ -25,9 +27,19 @@ from cdh_data_pipeline import download, run, write_parquet
 INPUT = Path("input/weather-stations")
 OUTPUT = "s3://digital-atlas/cdh/data/weather-stations/stations.parquet"
 
-GHCN = "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt"
+GHCN = "https://www.ncei.noaa.gov/pub/data/ghcn/daily/"
 OSCAR = "https://oscar.wmo.int/surface/rest/api/search/station?page={}"
-COLS = ["station", "name", "lat", "lon", "elevation", "status", "source"]
+COLS = [
+    "station",
+    "name",
+    "lat",
+    "lon",
+    "elevation",
+    "first_year",
+    "last_year",
+    "status",
+    "source",
+]
 
 
 def oscar_pages():
@@ -43,7 +55,8 @@ def oscar_pages():
 
 
 def fetch():
-    download(GHCN, INPUT / "ghcnd-stations.txt")
+    for name in ("ghcnd-stations.txt", "ghcnd-inventory.txt"):
+        download(GHCN + name, INPUT / name)
     for _ in oscar_pages():
         pass
 
@@ -55,6 +68,16 @@ def build_parquet():
         names=["station", "lat", "lon", "elevation", "name"],
     ).assign(source="ghcn-daily")
     ghcn["elevation"] = ghcn.elevation.where(ghcn.elevation > -999)  # -999.9 = missing
+    # The inventory has one row per station and variable, with its first and last year.
+    years = pd.read_fwf(
+        INPUT / "ghcnd-inventory.txt",
+        colspecs=[(0, 11), (36, 40), (41, 45)],
+        names=["station", "first_year", "last_year"],
+    )
+    years = years.groupby("station").agg(
+        first_year=("first_year", "min"), last_year=("last_year", "max")
+    )
+    ghcn = ghcn.join(years, on="station")
 
     oscar = pd.DataFrame(oscar_pages()).rename(
         columns={
@@ -67,9 +90,14 @@ def build_parquet():
     # Drops ships, buoys, floats and aircraft.
     oscar = oscar[oscar.stationTypeName.str.startswith(("Land (fixed)", "Lake"))]
     oscar = oscar.assign(source="oscar-surface")
+    for col, date in (("first_year", "dateEstablished"), ("last_year", "dateClosed")):
+        year = pd.to_datetime(oscar[date], errors="coerce", utc=True).dt.year
+        # OSCAR has typos such as year 1007 and 2041.
+        oscar[col] = year.where(year.between(1700, pd.Timestamp.now().year))
 
     df = pd.concat([ghcn, oscar])[COLS].dropna(subset=["lat", "lon"])
     df = df.drop_duplicates(["lat", "lon"])
+    df[["first_year", "last_year"]] = df[["first_year", "last_year"]].astype("Int16")
     # Small file (8 MB), read whole; Hilbert-sorted so a bbox filter still skips.
     write_parquet(
         gpd.GeoDataFrame(df, geometry=gpd.points_from_xy(df.lon, df.lat), crs=4326),
