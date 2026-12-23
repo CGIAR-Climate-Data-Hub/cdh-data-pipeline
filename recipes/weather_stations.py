@@ -98,10 +98,12 @@ def build_parquet():
     df = pd.concat([ghcn, oscar])[COLS].dropna(subset=["lat", "lon"])
     df = df.drop_duplicates(["lat", "lon"])
     df[["first_year", "last_year"]] = df[["first_year", "last_year"]].astype("Int16")
-    # Small file (8 MB), read whole; Hilbert-sorted so a bbox filter still skips.
+    # Small file (5 MB), read whole. No bbox column: for points it only repeats
+    # lat and lon, which filter just as well.
     write_parquet(
         gpd.GeoDataFrame(df, geometry=gpd.points_from_xy(df.lon, df.lat), crs=4326),
         OUTPUT,
+        write_covering_bbox=False,
     )
 
 
