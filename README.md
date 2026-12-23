@@ -22,32 +22,10 @@ Pangeo Forge.
     (GDAL tile index, for large tile counts)
   - `cog.py`: COG conversion (`make_cog`, `write_cog`). Pass `cog_options=` to
     override GDAL creation options for a call.
-- `recipes/`: one script per ingested dataset
-  - `climate_displacement.py`: CGIAR Climate Security cross-border
-    displacement totals (UNHCR, 2012-2022) as Parquet and CSV, and its global
-    heat, drought, flood and compound hazard indices as COGs.
-  - `copernicus_dem.py`: Copernicus DEM GLO-30 and GLO-90. Indexes the AWS
-    Open Data COGs in place as STAC GeoParquet plus a GTI tile index per
-    product (`GTI:<url>/glo-90.gti.gpkg` opens as one global raster); no data
-    is copied
-  - `ecocrop.py`: FAO EcoCrop crop characteristics (from OpenCLIM/ecocrop)
-    as one Parquet table. Cleaned and typed only; no values corrected
-  - `esa_worldcover.py`: ESA WorldCover 2021 v200 land cover. Indexes the AWS
-    Open Data COGs in place as `map.vrt` (STAC items built from the tile grid)
-    plus `class-codes.json`; no data is copied
-  - `gaul.py`: FAO GAUL 2025 administrative boundaries (admin 0 to 2) as
-    GeoParquet, one file per level. Waterbodies are dropped
-  - `glw4.py`: GLW4 livestock density
-  - `mapspam.py`: MapSPAM 2020 V2r2 crop statistics
-  - `jrc_glofas.py`: JRC GloFAS flood hazard maps. Indexes the upstream tiled
-    COGs in place as STAC GeoParquet per collection plus `depth.vrt` and
-    `hazard.vrt` with return period as bands; no data is copied
-  - `wb_boundaries.py`: World Bank Official Boundaries (admin 0 to 2 and ocean
-    mask) as GeoParquet, plus the admin 1 and 2 attribute tables. Admin 0
-    includes the disputed NDLSA areas. Filter on `wb_status`.
+- `recipes/`: one script per ingested dataset. Each file's docstring says what
+  it builds and how to run it.
   - `examples/`: runnable reference recipes that write locally and demonstrate a
-    technique. Copy one as a starting point, such as `berkeley_tavg.py`
-    (multiscale store with per-level chunking for point + animated-map reads).
+    technique. Copy one as a starting point.
 
 A recipe imports the helpers, declares its source mapping and dataset assembly,
 then calls `run(...)` to run the build steps. To add a dataset, create a new
