@@ -13,7 +13,7 @@ first_year and last_year are the years with data for GHCN-Daily, and the years
 established and closed for OSCAR (last_year empty while a station is open).
 Both lists change daily, so a rebuild is a new snapshot.
 
-Run from the repo root: uv run recipes/weather_stations.py
+Run from the repo root: uv run recipes/weather_station_locations.py
 """
 
 import json
@@ -24,8 +24,8 @@ import pandas as pd
 
 from cdh_data_pipeline import download, run, write_parquet
 
-INPUT = Path("input/weather-stations")
-OUTPUT = "s3://digital-atlas/cdh/data/weather-stations/stations.parquet"
+INPUT = Path("input/weather-station-locations")
+OUTPUT = "s3://digital-atlas/cdh/data/weather-station-locations/weather-station-locations.parquet"
 
 GHCN = "https://www.ncei.noaa.gov/pub/data/ghcn/daily/"
 OSCAR = "https://oscar.wmo.int/surface/rest/api/search/station?page={}"
