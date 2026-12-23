@@ -1,6 +1,8 @@
 """Object-store access and raster loading."""
 
+import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import rioxarray as rxr
@@ -60,13 +62,44 @@ def put_file(url, path):
     put_bytes(url, Path(path).read_bytes())
 
 
-def open_raster(url, name=None, *, chunks=None):
+def upload_dir(src, url, *, workers=16):
+    """Make ``url`` match the local directory ``src``, uploading only changed files.
+
+    zarr.json files go last, so new metadata never points at chunks not yet up.
+    """
+    src = Path(src)
+    # Extra remote files are deleted: only sync onto a copy of this directory.
+    if url.rstrip("/").rsplit("/", 1)[-1] != src.name:
+        raise ValueError(f"{url} does not end in {src.name}; refusing to sync")
+    store = open_store(url)
+    # S3's ETag is the MD5 of any object uploaded in one part.
+    remote = {m["path"]: m["e_tag"].strip('"') for batch in store.list() for m in batch}
+    local = {p.relative_to(src).as_posix(): p for p in src.rglob("*") if p.is_file()}
+
+    def put(key):
+        path = local[key]
+        if remote.get(key) == hashlib.md5(path.read_bytes()).hexdigest():
+            return 0
+        store.put(key, path)
+        return 1
+
+    with ThreadPoolExecutor(workers) as pool:
+        n = sum(pool.map(put, [k for k in local if not k.endswith("zarr.json")]))
+        n += sum(pool.map(put, [k for k in local if k.endswith("zarr.json")]))
+    if gone := [k for k in remote if k not in local]:
+        store.delete(gone)
+    log.info("synced %s (%d of %d files uploaded)", url, n, len(local))
+
+
+def open_raster(url, name=None, *, chunks=None, lock=None):
     """Read a raster as float32, nodata as NaN, attrs cleared.
 
     Single-band rasters drop the ``band`` dim; multi-band keep it (numbered 1..N).
     ``chunks=None`` loads eagerly; ``chunks=-1`` keeps it lazy as one dask chunk.
+    ``lock=False`` lets dask threads read in parallel, each with its own file
+    handle. The default lock serialises every read in the process.
     """
-    da = rxr.open_rasterio(url, masked=True, chunks=chunks)
+    da = rxr.open_rasterio(url, masked=True, chunks=chunks, lock=lock)
     assert isinstance(da, xr.DataArray)
     if "band" in da.dims and da.sizes["band"] == 1:
         da = da.squeeze("band", drop=True)
